@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.BrokenImage
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Favorite
@@ -91,15 +92,35 @@ import kotlinx.coroutines.launch
 fun ViewerScreen(vm: GalleryViewModel) {
     val viewer by vm.viewer.collectAsState()
     val state = viewer
-    if (state == null) {
-        LaunchedEffect(Unit) { vm.back() }
+    if (state == null || state.items.isEmpty()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Icon(
+                Icons.Rounded.BrokenImage,
+                contentDescription = null,
+                tint = Neon.Dim2,
+                modifier = Modifier.size(42.dp),
+            )
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = "ARCHIVO NO DISPONIBLE",
+                style = MaterialTheme.typography.labelMedium,
+                color = Neon.Dim,
+            )
+            Spacer(Modifier.height(20.dp))
+            NeonButton(text = "VOLVER", onClick = { vm.back() })
+        }
         return
     }
     val items = state.items
-    if (items.isEmpty()) {
-        LaunchedEffect(Unit) { vm.back() }
-        return
-    }
     val context = LocalContext.current
     val palette = LocalCyber.current
     val favorites by vm.store.favorites.collectAsState()
@@ -267,7 +288,7 @@ fun ViewerScreen(vm: GalleryViewModel) {
                                 menuOpen = false
                                 MediaActions.openWith(context, current)
                             }
-                            ViewerMenuItem("BORRAR", Icons.Rounded.Delete, Neon.Danger) {
+                            ViewerMenuItem("A PAPELERA", Icons.Rounded.Delete, Neon.Yellow) {
                                 menuOpen = false
                                 showDelete = true
                             }
@@ -340,8 +361,8 @@ fun ViewerScreen(vm: GalleryViewModel) {
                     ) { showInfo = true }
                     ViewerAction(
                         Icons.Rounded.Delete,
-                        "BORRAR",
-                        Neon.Danger,
+                        "PAPELERA",
+                        Neon.Yellow,
                     ) { showDelete = true }
                 }
             }
@@ -369,22 +390,31 @@ fun ViewerScreen(vm: GalleryViewModel) {
 
     if (showDelete && current != null) {
         CyberDialog(
-            title = "BORRAR ARCHIVO",
+            title = "PAPELERA / BORRAR",
             onDismiss = { showDelete = false },
             accent = Neon.Danger,
         ) {
             Text(
-                text = "\"${current.name}\" se eliminará del dispositivo. Esta acción no se puede deshacer.",
+                text = "\"${current.name}\" puede ir a la papelera (recuperable) o borrarse del dispositivo (definitivo).",
                 style = MaterialTheme.typography.bodyMedium,
                 color = Neon.Dim,
             )
             Spacer(Modifier.height(16.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 NeonButton(
                     text = "CANCELAR",
                     modifier = Modifier.weight(1f),
                     accent = Neon.Dim,
                     onClick = { showDelete = false },
+                )
+                NeonButton(
+                    text = "PAPELERA",
+                    modifier = Modifier.weight(1f),
+                    accent = Neon.Yellow,
+                    onClick = {
+                        showDelete = false
+                        vm.moveToTrash(listOf(current))
+                    },
                 )
                 NeonButton(
                     text = "BORRAR",

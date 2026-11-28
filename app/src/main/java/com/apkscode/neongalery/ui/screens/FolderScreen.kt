@@ -53,14 +53,16 @@ fun FolderScreen(vm: GalleryViewModel, screen: Screen.Folder) {
     var query by remember { mutableStateOf("") }
     var deleteTargets by remember { mutableStateOf<List<GalleryItem>?>(null) }
 
-    val items = remember(all, query, screen.bucketId) {
-        all
-            .filter { it.bucketId == screen.bucketId }
-            .filter {
-                query.isBlank() ||
-                    it.name.contains(query, ignoreCase = true)
-            }
-            .sortedByDescending { it.dateAddedSeconds }
+    val sort by vm.sort.collectAsState()
+    val items = remember(all, query, screen.bucketId, sort) {
+        vm.sortItems(
+            all
+                .filter { it.bucketId == screen.bucketId }
+                .filter {
+                    query.isBlank() ||
+                        it.name.contains(query, ignoreCase = true)
+                },
+        )
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -73,6 +75,7 @@ fun FolderScreen(vm: GalleryViewModel, screen: Screen.Folder) {
                 onFavorite = { vm.favoriteSelection(true) },
                 onWallpaper = { vm.setWallpaperSelection() },
                 onHide = { vm.hideSelectionBuckets() },
+                onTrash = { vm.moveToTrash(selectedItems) },
                 onDelete = { deleteTargets = selectedItems },
             )
         } else {
@@ -125,22 +128,31 @@ fun FolderScreen(vm: GalleryViewModel, screen: Screen.Folder) {
 
     deleteTargets?.let { targets ->
         CyberDialog(
-            title = "BORRAR ${targets.size} ARCHIVOS",
+            title = "PAPELERA / BORRAR",
             onDismiss = { deleteTargets = null },
             accent = Neon.Danger,
         ) {
             Text(
-                text = "Esta acción elimina los archivos del dispositivo y no se puede deshacer.",
+                text = "${targets.size} archivos: a la papelera para recuperarlos, o borrarlos del dispositivo de forma definitiva.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = Neon.Dim,
             )
             Spacer(Modifier.height(16.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 NeonButton(
                     text = "CANCELAR",
                     modifier = Modifier.weight(1f),
                     accent = Neon.Dim,
                     onClick = { deleteTargets = null },
+                )
+                NeonButton(
+                    text = "PAPELERA",
+                    modifier = Modifier.weight(1f),
+                    accent = Neon.Yellow,
+                    onClick = {
+                        vm.moveToTrash(targets)
+                        deleteTargets = null
+                    },
                 )
                 NeonButton(
                     text = "BORRAR",

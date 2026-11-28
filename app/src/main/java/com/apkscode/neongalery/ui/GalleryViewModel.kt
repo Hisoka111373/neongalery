@@ -24,6 +24,7 @@ sealed interface Screen {
     data object Library : Screen
     data object Folders : Screen
     data object Favorites : Screen
+    data object Trash : Screen
     data object Settings : Screen
     data object Viewer : Screen
     data object Editor : Screen
@@ -77,48 +78,60 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
     val editing: StateFlow<GalleryItem?> = _editing.asStateFlow()
 
     val visibleItems: StateFlow<List<GalleryItem>> = combine(
-        _items,
-        _query,
-        _tab,
-        _sort,
-        store.hiddenBuckets,
-    ) { items, query, tab, sort, hidden ->
-        items
-            .asSequence()
-            .filter { it.bucketId !in hidden && it.bucketName !in hidden }
-            .filter {
-                when (tab) {
-                    GalleryTab.ALL -> true
-                    GalleryTab.PHOTOS -> !it.isVideo
-                    GalleryTab.VIDEOS -> it.isVideo
+        combine(_items, _query, _tab, _sort, store.hiddenBuckets) { items, query, tab, sort, hidden ->
+            items
+                .asSequence()
+                .filter { it.bucketId !in hidden && it.bucketName !in hidden }
+                .filter {
+                    when (tab) {
+                        GalleryTab.ALL -> true
+                        GalleryTab.PHOTOS -> !it.isVideo
+                        GalleryTab.VIDEOS -> it.isVideo
+                    }
                 }
-            }
-            .filter {
-                query.isBlank() ||
-                    it.name.contains(query, ignoreCase = true) ||
-                    it.bucketName.contains(query, ignoreCase = true)
-            }
-            .sortedWith(comparator(sort))
-            .toList()
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+                .filter {
+                    query.isBlank() ||
+                        it.name.contains(query, ignoreCase = true) ||
+                        it.bucketName.contains(query, ignoreCase = true)
+                }
+                .sortedWith(comparator(sort))
+                .toList()
+        },
+        store.trash,
+    ) { items, trash -> items.filter { it.key !in trash } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val favoriteItems: StateFlow<List<GalleryItem>> = combine(
         _items,
         store.favorites,
+        store.trash,
         _sort,
-    ) { items, favorites, sort ->
+    ) { items, favorites, trash, sort ->
         items
-            .filter { it.key in favorites }
+            .filter { it.key in favorites && it.key !in trash }
+            .sortedWith(comparator(sort))
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val trashItems: StateFlow<List<GalleryItem>> = combine(
+        _items,
+        store.trash,
+        _sort,
+    ) { items, trash, sort ->
+        items
+            .filter { it.key in trash }
             .sortedWith(comparator(sort))
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val buckets: StateFlow<List<GalleryBucket>> = combine(
         _items,
         store.hiddenBuckets,
+        store.trash,
         _sort,
-    ) { items, hidden, _ ->
+    ) { items, hidden, trash, _ ->
         GalleryRepository.buckets(
-            items.filter { it.bucketId !in hidden && it.bucketName !in hidden },
+            items
+                .filter { it.key !in trash }
+                .filter { it.bucketId !in hidden && it.bucketName !in hidden },
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -137,7 +150,16 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
     fun refresh() {
         viewModelScope.launch {
             _loading.value = true
-            _items.value = GalleryRepository.loadAll(getApplication())
+            val fresh = GalleryRepository.loadAll(getApplication())
+            _items.value = fresh
+            _viewer.value?.let { current ->
+                val byKey = fresh.associateBy { it.key }
+                val remaining = current.items.mapNotNull { byKey[it.key] }
+                _viewer.value = current.copy(
+                    items = remaining,
+                    index = current.index.coerceIn(0, remaining.lastIndex.coerceAtLeast(0)),
+                )
+            }
             _loading.value = false
         }
     }
@@ -248,6 +270,27 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
         _message.value = "CARPETA $name OCULTA"
     }
 
+    fun moveToTrash(items: Collection<GalleryItem>) {
+        if (items.isEmpty()) return
+        val keys = items.map { it.key }.toSet()
+        store.moveToTrash(keys)
+        _selected.value = emptySet()
+        _viewer.value?.let { current ->
+            val remaining = current.items.filterNot { it.key in keys }
+            _viewer.value = current.copy(
+                items = remaining,
+                index = current.index.coerceIn(0, remaining.lastIndex.coerceAtLeast(0)),
+            )
+        }
+        _message.value = "${keys.size} ARCHIVOS EN LA PAPELERA"
+    }
+
+    fun restoreFromTrash(keys: Collection<String>) {
+        if (keys.isEmpty()) return
+        store.restoreFromTrash(keys)
+        _message.value = "${keys.size} ARCHIVOS RESTAURADOS"
+    }
+
     fun setWallpaper(item: GalleryItem) {
         viewModelScope.launch {
             val ok = GalleryRepository.setWallpaper(getApplication(), item)
@@ -268,6 +311,7 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
             }
             if (deleted > 0) {
                 _selected.value = emptySet()
+                store.restoreFromTrash(uris.map { it.toString() })
                 refresh()
                 _message.value = "$deleted ARCHIVOS ELIMINADOS"
             } else {
@@ -278,6 +322,7 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
 
     fun onDeleteApproved(uris: List<Uri>) {
         val keys = uris.map { it.toString() }.toSet()
+        store.restoreFromTrash(keys)
         _items.value = _items.value.filter { it.key !in keys }
         _viewer.value = _viewer.value?.let { state ->
             val remaining = state.items.filter { it.key !in keys }
@@ -312,6 +357,8 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
     fun consumeMessage() {
         _message.value = null
     }
+
+    fun sortItems(items: List<GalleryItem>): List<GalleryItem> = items.sortedWith(comparator(_sort.value))
 
     private fun comparator(sort: GallerySort): Comparator<GalleryItem> = when (sort) {
         GallerySort.NEWEST -> compareByDescending { it.dateAddedSeconds }

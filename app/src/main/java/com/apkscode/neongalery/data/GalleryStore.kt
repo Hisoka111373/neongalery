@@ -19,6 +19,11 @@ class GalleryStore(context: Context) {
     )
     val hiddenBuckets: StateFlow<Set<String>> = _hiddenBuckets.asStateFlow()
 
+    private val _trash = MutableStateFlow(
+        prefs.getStringSet(KEY_TRASH, emptySet())?.toSet() ?: emptySet(),
+    )
+    val trash: StateFlow<Set<String>> = _trash.asStateFlow()
+
     private val _accentIndex = MutableStateFlow(prefs.getInt(KEY_ACCENT, 0))
     val accentIndex: StateFlow<Int> = _accentIndex.asStateFlow()
 
@@ -67,6 +72,23 @@ class GalleryStore(context: Context) {
         prefs.edit().remove(KEY_HIDDEN).apply()
     }
 
+    fun moveToTrash(keys: Collection<String>) {
+        val next = _trash.value + keys
+        _trash.value = next
+        prefs.edit().putStringSet(KEY_TRASH, next).apply()
+    }
+
+    fun restoreFromTrash(keys: Collection<String>) {
+        val next = _trash.value - keys.toSet()
+        _trash.value = next
+        prefs.edit().putStringSet(KEY_TRASH, next).apply()
+    }
+
+    fun clearTrash() {
+        _trash.value = emptySet()
+        prefs.edit().remove(KEY_TRASH).apply()
+    }
+
     fun setAccent(index: Int) {
         _accentIndex.value = index.coerceIn(0, 5)
         prefs.edit().putInt(KEY_ACCENT, _accentIndex.value).apply()
@@ -96,6 +118,7 @@ class GalleryStore(context: Context) {
         const val PREFS = "neongalery_store"
         const val KEY_FAVORITES = "favorites"
         const val KEY_HIDDEN = "hidden_buckets"
+        const val KEY_TRASH = "trash"
         const val KEY_ACCENT = "accent"
         const val KEY_SCANLINES = "scanlines"
         const val KEY_GRID = "grid"

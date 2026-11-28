@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Folder
@@ -45,6 +46,7 @@ import com.apkscode.neongalery.ui.screens.FolderScreen
 import com.apkscode.neongalery.ui.screens.FoldersScreen
 import com.apkscode.neongalery.ui.screens.GalleryScreen
 import com.apkscode.neongalery.ui.screens.SettingsScreen
+import com.apkscode.neongalery.ui.screens.TrashScreen
 import com.apkscode.neongalery.ui.screens.ViewerScreen
 import com.apkscode.neongalery.ui.theme.LocalCyber
 import com.apkscode.neongalery.ui.theme.Neon
@@ -60,6 +62,7 @@ fun NeonGalleryApp(vm: GalleryViewModel) {
     val root = screen == Screen.Library ||
         screen == Screen.Folders ||
         screen == Screen.Favorites ||
+        screen == Screen.Trash ||
         screen == Screen.Settings
 
     BackHandler(enabled = canGoBack || selected.isNotEmpty()) {
@@ -85,6 +88,7 @@ fun NeonGalleryApp(vm: GalleryViewModel) {
                         Screen.Library -> GalleryScreen(vm)
                         Screen.Folders -> FoldersScreen(vm)
                         Screen.Favorites -> GalleryScreen(vm, favoritesMode = true)
+                        Screen.Trash -> TrashScreen(vm)
                         Screen.Settings -> SettingsScreen(vm)
                         else -> Unit
                     }
@@ -148,6 +152,7 @@ private fun BottomNav(
         NavItem(Screen.Library, "GALERÍA", Icons.Rounded.PhotoLibrary),
         NavItem(Screen.Folders, "CARPETAS", Icons.Rounded.Folder),
         NavItem(Screen.Favorites, "FAVORITOS", Icons.Rounded.FavoriteBorder),
+        NavItem(Screen.Trash, "PAPELERA", Icons.Rounded.Delete),
         NavItem(Screen.Settings, "AJUSTES", Icons.Rounded.Settings),
     )
     Row(

@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Visibility
@@ -42,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.apkscode.neongalery.data.GalleryRepository
 import com.apkscode.neongalery.ui.GalleryViewModel
+import com.apkscode.neongalery.ui.Screen
 import com.apkscode.neongalery.ui.components.CyberSlider
 import com.apkscode.neongalery.ui.components.GlitchText
 import com.apkscode.neongalery.ui.components.NeonButton
@@ -60,6 +62,7 @@ fun SettingsScreen(vm: GalleryViewModel) {
     val all by vm.items.collectAsState()
     val favorites by vm.store.favorites.collectAsState()
     val hidden by vm.store.hiddenBuckets.collectAsState()
+    val trash by vm.store.trash.collectAsState()
     val accentIndex by vm.store.accentIndex.collectAsState()
     val scanlines by vm.store.scanlines.collectAsState()
     val grid by vm.store.grid.collectAsState()
@@ -257,6 +260,14 @@ fun SettingsScreen(vm: GalleryViewModel) {
                         },
                     )
                 }
+                Spacer(Modifier.height(8.dp))
+                NeonButton(
+                    text = "PAPELERA (${trash.size})",
+                    icon = Icons.Rounded.Delete,
+                    modifier = Modifier.fillMaxWidth(),
+                    accent = Neon.Yellow,
+                    onClick = { vm.goRoot(Screen.Trash) },
+                )
             }
         }
 

@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Wallpaper
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -45,6 +46,7 @@ fun SelectionBar(
     onFavorite: () -> Unit,
     onWallpaper: () -> Unit,
     onHide: () -> Unit,
+    onTrash: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -118,7 +120,8 @@ fun SelectionBar(
                 SelectionAction(Icons.Rounded.Favorite, "FAVORITO", palette.accent2, onFavorite)
                 SelectionAction(Icons.Rounded.Wallpaper, "FONDO", Neon.Lime, onWallpaper)
                 SelectionAction(Icons.Rounded.VisibilityOff, "OCULTAR", Neon.Yellow, onHide)
-                SelectionAction(Icons.Rounded.Delete, "BORRAR", Neon.Danger, onDelete)
+                SelectionAction(Icons.Rounded.Delete, "PAPELERA", Neon.Yellow, onTrash)
+                SelectionAction(Icons.Rounded.Warning, "BORRAR", Neon.Danger, onDelete)
             }
         }
     }
