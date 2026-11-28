@@ -386,24 +386,31 @@ object GalleryRepository {
         }
     }
 
-    fun deleteDirect(context: Context, uris: List<Uri>): Int {
-        var deleted = 0
+    fun deleteDirect(context: Context, uris: List<Uri>): Int =
+        uris.size - failedDeletes(context, uris).size
+
+    fun failedDeletes(context: Context, uris: List<Uri>): List<Uri> {
+        val failed = mutableListOf<Uri>()
+        val projection = arrayOf(MediaStore.MediaColumns._ID)
         uris.forEach { uri ->
             try {
-                if (context.contentResolver.delete(uri, null, null) > 0) deleted++
+                val exists = context.contentResolver
+                    .query(uri, projection, null, null, null)
+                    ?.use { it.count > 0 } ?: false
+                if (!exists) return@forEach
+                if (context.contentResolver.delete(uri, null, null) <= 0) failed += uri
             } catch (_: Exception) {
+                failed += uri
             }
         }
-        return deleted
+        return failed
     }
 
     fun createDeleteRequest(context: Context, uris: List<Uri>): IntentSender? {
-        if (Build.VERSION.SDK_INT < 30 || uris.isEmpty()) return null
-        return try {
+        if (Build.VERSION.SDK_INT < 30 || uris.isEmpty() || uris.size > 2000) return null
+        return runCatching {
             MediaStore.createDeleteRequest(context.contentResolver, uris).intentSender
-        } catch (_: Exception) {
-            null
-        }
+        }.getOrNull()
     }
 
     suspend fun setWallpaper(context: Context, item: GalleryItem): Boolean =

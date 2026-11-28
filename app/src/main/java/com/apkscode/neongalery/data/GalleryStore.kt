@@ -1,6 +1,8 @@
 package com.apkscode.neongalery.data
 
 import android.content.Context
+import android.content.res.Configuration
+import com.apkscode.neongalery.ui.theme.AccentPalettes
 import java.security.MessageDigest
 import java.security.SecureRandom
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -10,6 +12,38 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 class GalleryStore(context: Context) {
+
+    companion object {
+        private const val PREFS = "neongalery_store"
+        private const val KEY_FAVORITES = "favorites"
+        private const val KEY_HIDDEN = "hidden_buckets"
+        private const val KEY_TRASH = "trash"
+        private const val KEY_ACCENT = "accent"
+        private const val KEY_THEME_MODE = "theme_mode"
+        private const val KEY_CUSTOM_ACCENT = "custom_accent"
+        private const val KEY_CUSTOM_HUE = "custom_hue"
+        private const val KEY_GLOW = "glow"
+        private const val KEY_SCANLINES = "scanlines"
+        private const val KEY_GRID = "grid"
+        private const val KEY_COLUMNS = "columns"
+        private const val KEY_SLIDESHOW = "slideshow"
+        private const val KEY_ALBUMS = "albums_v1"
+        private const val KEY_SECURE = "secure_keys"
+        private const val KEY_PIN_SALT = "pin_salt"
+        private const val KEY_PIN_HASH = "pin_hash"
+        private const val KEY_SHOW_META = "show_meta"
+        private const val KEY_ROUND_TILES = "round_tiles"
+
+        fun preferredDark(context: Context): Boolean {
+            val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            return when (prefs.getInt(KEY_THEME_MODE, 0)) {
+                1 -> true
+                2 -> false
+                else -> context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
+                    Configuration.UI_MODE_NIGHT_YES
+            }
+        }
+    }
 
     private val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -30,6 +64,18 @@ class GalleryStore(context: Context) {
 
     private val _accentIndex = MutableStateFlow(prefs.getInt(KEY_ACCENT, 0))
     val accentIndex: StateFlow<Int> = _accentIndex.asStateFlow()
+
+    private val _themeMode = MutableStateFlow(prefs.getInt(KEY_THEME_MODE, 0).coerceIn(0, 2))
+    val themeMode: StateFlow<Int> = _themeMode.asStateFlow()
+
+    private val _customAccent = MutableStateFlow(prefs.getBoolean(KEY_CUSTOM_ACCENT, false))
+    val customAccent: StateFlow<Boolean> = _customAccent.asStateFlow()
+
+    private val _customHue = MutableStateFlow(prefs.getInt(KEY_CUSTOM_HUE, 185).coerceIn(0, 360))
+    val customHue: StateFlow<Int> = _customHue.asStateFlow()
+
+    private val _glow = MutableStateFlow(prefs.getInt(KEY_GLOW, 100).coerceIn(30, 100))
+    val glow: StateFlow<Int> = _glow.asStateFlow()
 
     private val _scanlines = MutableStateFlow(prefs.getBoolean(KEY_SCANLINES, true))
     val scanlines: StateFlow<Boolean> = _scanlines.asStateFlow()
@@ -247,8 +293,28 @@ class GalleryStore(context: Context) {
     }
 
     fun setAccent(index: Int) {
-        _accentIndex.value = index.coerceIn(0, 5)
+        _accentIndex.value = index.coerceIn(0, AccentPalettes.lastIndex)
         prefs.edit().putInt(KEY_ACCENT, _accentIndex.value).apply()
+    }
+
+    fun setThemeMode(mode: Int) {
+        _themeMode.value = mode.coerceIn(0, 2)
+        prefs.edit().putInt(KEY_THEME_MODE, _themeMode.value).apply()
+    }
+
+    fun setCustomAccent(enabled: Boolean) {
+        _customAccent.value = enabled
+        prefs.edit().putBoolean(KEY_CUSTOM_ACCENT, enabled).apply()
+    }
+
+    fun setCustomHue(hue: Int) {
+        _customHue.value = hue.coerceIn(0, 360)
+        prefs.edit().putInt(KEY_CUSTOM_HUE, _customHue.value).apply()
+    }
+
+    fun setGlow(percent: Int) {
+        _glow.value = percent.coerceIn(30, 100)
+        prefs.edit().putInt(KEY_GLOW, _glow.value).apply()
     }
 
     fun setScanlines(enabled: Boolean) {
@@ -271,21 +337,4 @@ class GalleryStore(context: Context) {
         prefs.edit().putInt(KEY_SLIDESHOW, _slideshowSeconds.value).apply()
     }
 
-    private companion object {
-        const val PREFS = "neongalery_store"
-        const val KEY_FAVORITES = "favorites"
-        const val KEY_HIDDEN = "hidden_buckets"
-        const val KEY_TRASH = "trash"
-        const val KEY_ACCENT = "accent"
-        const val KEY_SCANLINES = "scanlines"
-        const val KEY_GRID = "grid"
-        const val KEY_COLUMNS = "columns"
-        const val KEY_SLIDESHOW = "slideshow"
-        const val KEY_ALBUMS = "albums_v1"
-        const val KEY_SECURE = "secure_keys"
-        const val KEY_PIN_SALT = "pin_salt"
-        const val KEY_PIN_HASH = "pin_hash"
-        const val KEY_SHOW_META = "show_meta"
-        const val KEY_ROUND_TILES = "round_tiles"
-    }
 }

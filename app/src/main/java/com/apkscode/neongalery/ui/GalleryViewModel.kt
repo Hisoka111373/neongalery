@@ -464,33 +464,42 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
 
     fun deleteDirect(uris: List<Uri>) {
         viewModelScope.launch {
-            val deleted = withContext(Dispatchers.IO) {
-                GalleryRepository.deleteDirect(getApplication(), uris)
+            val failed = withContext(Dispatchers.IO) {
+                GalleryRepository.failedDeletes(getApplication(), uris)
             }
-            if (deleted > 0) {
-                _selected.value = emptySet()
-                store.restoreFromTrash(uris.map { it.toString() })
-                refresh()
-                _message.value = "$deleted ARCHIVOS ELIMINADOS"
-            } else {
-                _message.value = "NO SE PUDO ELIMINAR"
-            }
+            applyDeleted(uris, failed)
         }
     }
 
     fun onDeleteApproved(uris: List<Uri>) {
-        val keys = uris.map { it.toString() }.toSet()
-        store.restoreFromTrash(keys)
-        _items.value = _items.value.filter { it.key !in keys }
-        _viewer.value = _viewer.value?.let { state ->
-            val remaining = state.items.filter { it.key !in keys }
-            if (remaining.isEmpty()) null else state.copy(
-                items = remaining,
-                index = state.index.coerceIn(0, remaining.lastIndex),
-            )
+        viewModelScope.launch {
+            val failed = withContext(Dispatchers.IO) {
+                GalleryRepository.failedDeletes(getApplication(), uris)
+            }
+            applyDeleted(uris, failed)
+        }
+    }
+
+    private fun applyDeleted(uris: List<Uri>, failed: List<Uri>) {
+        val failedSet = failed.toSet()
+        val keys = uris.filterNot { it in failedSet }.map { it.toString() }.toSet()
+        if (keys.isNotEmpty()) {
+            store.restoreFromTrash(keys)
+            _items.value = _items.value.filter { it.key !in keys }
+            _viewer.value = _viewer.value?.let { state ->
+                val remaining = state.items.filter { it.key !in keys }
+                if (remaining.isEmpty()) null else state.copy(
+                    items = remaining,
+                    index = state.index.coerceIn(0, remaining.lastIndex),
+                )
+            }
         }
         _selected.value = emptySet()
-        _message.value = "${keys.size} ARCHIVOS ELIMINADOS"
+        _message.value = when {
+            failed.isEmpty() -> "${keys.size} ARCHIVOS ELIMINADOS"
+            keys.isEmpty() -> "NO SE PUDIERON BORRAR ${failed.size} ARCHIVOS"
+            else -> "${keys.size} ELIMINADOS, ${failed.size} NO SE PUDIERON BORRAR"
+        }
         refresh()
     }
 

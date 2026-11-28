@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PhotoLibrary
@@ -32,6 +34,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -44,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.apkscode.neongalery.data.GalleryRepository
+import com.apkscode.neongalery.data.GalleryStore
 import com.apkscode.neongalery.ui.GalleryViewModel
 import com.apkscode.neongalery.ui.LocalDeleteHandler
 import com.apkscode.neongalery.ui.NeonGalleryApp
@@ -52,6 +56,7 @@ import com.apkscode.neongalery.ui.components.GlitchText
 import com.apkscode.neongalery.ui.components.NeonButton
 import com.apkscode.neongalery.ui.components.NeonPanel
 import com.apkscode.neongalery.ui.theme.AccentPalettes
+import com.apkscode.neongalery.ui.theme.customAccent
 import com.apkscode.neongalery.ui.theme.CyberPalette
 import com.apkscode.neongalery.ui.theme.CyberTheme
 import com.apkscode.neongalery.ui.theme.LocalCyber
@@ -62,22 +67,44 @@ class MainActivity : ComponentActivity() {
     private var hasAccess by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        setTheme(
+            if (GalleryStore.preferredDark(this)) {
+                R.style.Theme_NeonGallery
+            } else {
+                R.style.Theme_NeonGallery_Light
+            },
+        )
         super.onCreate(savedInstanceState)
         hasAccess = hasMediaAccess()
         setContent {
             val vm: GalleryViewModel = viewModel()
             val store = vm.store
             val accentIndex by store.accentIndex.collectAsState()
+            val themeMode by store.themeMode.collectAsState()
+            val custom by store.customAccent.collectAsState()
+            val hue by store.customHue.collectAsState()
+            val glow by store.glow.collectAsState()
             val scanlines by store.scanlines.collectAsState()
             val grid by store.grid.collectAsState()
             val showMeta by store.showMeta.collectAsState()
             val roundTiles by store.roundTiles.collectAsState()
-            val accent = AccentPalettes.getOrElse(accentIndex) { AccentPalettes.first() }
+            val dark = when (themeMode) {
+                1 -> true
+                2 -> false
+                else -> isSystemInDarkTheme()
+            }
+            val accent = if (custom) {
+                customAccent(hue)
+            } else {
+                AccentPalettes.getOrElse(accentIndex) { AccentPalettes.first() }
+            }
 
             CyberTheme(
                 palette = CyberPalette(
                     accent = accent.primary,
                     accent2 = accent.secondary,
+                    dark = dark,
+                    glow = glow / 100f,
                     scanlines = scanlines,
                     grid = grid,
                     showMeta = showMeta,
@@ -153,6 +180,8 @@ private fun GalleryRoot(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { }
     var pendingDelete by remember { mutableStateOf<List<Uri>>(emptyList()) }
+    val deleteQueue = remember { mutableStateListOf<List<Uri>>() }
+    var launchNextDelete: () -> Unit = {}
     val deleteLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult(),
     ) { result ->
@@ -163,20 +192,33 @@ private fun GalleryRoot(
         } else {
             vm.onDeleteRejected()
         }
+        launchNextDelete()
+    }
+
+    launchNextDelete = {
+        var awaiting = false
+        while (!awaiting && deleteQueue.isNotEmpty()) {
+            val next = deleteQueue.removeAt(0)
+            val sender = GalleryRepository.createDeleteRequest(context, next)
+            if (sender != null) {
+                pendingDelete = next
+                deleteLauncher.launch(IntentSenderRequest.Builder(sender).build())
+                awaiting = true
+            } else {
+                vm.deleteDirect(next)
+            }
+        }
     }
 
     val requestDelete: (List<Uri>) -> Unit = { uris ->
         if (uris.isNotEmpty()) {
-            val sender = if (Build.VERSION.SDK_INT >= 30) {
-                GalleryRepository.createDeleteRequest(context, uris)
-            } else {
-                null
-            }
-            if (sender != null) {
-                pendingDelete = uris
-                deleteLauncher.launch(IntentSenderRequest.Builder(sender).build())
-            } else {
+            val fullAccess = Build.VERSION.SDK_INT >= 30 && Environment.isExternalStorageManager()
+            if (fullAccess || Build.VERSION.SDK_INT < 30) {
                 vm.deleteDirect(uris)
+            } else {
+                deleteQueue.clear()
+                deleteQueue.addAll(uris.chunked(500))
+                launchNextDelete()
             }
         }
     }

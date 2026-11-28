@@ -80,8 +80,10 @@ fun CyberBackdrop(
     showScanlines: Boolean = true,
 ) {
     val palette = LocalCyber.current
+    val colors = Neon
     val accent = palette.accent
     val accent2 = palette.accent2
+    val glow = palette.glow
     val transition = rememberInfiniteTransition(label = "backdrop")
     val scan by transition.animateFloat(
         initialValue = 0f,
@@ -98,12 +100,12 @@ fun CyberBackdrop(
     androidx.compose.foundation.Canvas(modifier.fillMaxSize()) {
         drawRect(
             Brush.verticalGradient(
-                listOf(Neon.BgDeep, Neon.Bg, Color(0xFF060B18), Neon.BgDeep),
+                listOf(colors.BgDeep, colors.Bg, colors.Surface, colors.BgDeep),
             ),
         )
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(accent.copy(alpha = 0.16f), Color.Transparent),
+                colors = listOf(accent.copy(alpha = 0.16f * glow), Color.Transparent),
                 center = Offset(size.width * 0.12f, size.height * 0.08f),
                 radius = size.width * 0.75f,
             ),
@@ -112,7 +114,7 @@ fun CyberBackdrop(
         )
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(accent2.copy(alpha = 0.13f), Color.Transparent),
+                colors = listOf(accent2.copy(alpha = 0.13f * glow), Color.Transparent),
                 center = Offset(size.width * 0.95f, size.height * 0.4f),
                 radius = size.width * 0.7f,
             ),
@@ -122,7 +124,7 @@ fun CyberBackdrop(
         if (showGrid) {
             val horizon = size.height * 0.58f
             val vanish = Offset(size.width / 2f, horizon)
-            val gridColor = accent.copy(alpha = 0.10f + pulse * 0.04f)
+            val gridColor = accent.copy(alpha = (0.10f + pulse * 0.04f) * glow)
             for (i in -10..10) {
                 val bottomX = size.width / 2f + i * size.width / 9f
                 drawLine(
@@ -145,7 +147,7 @@ fun CyberBackdrop(
                 )
             }
             drawLine(
-                color = accent2.copy(alpha = 0.28f),
+                color = accent2.copy(alpha = 0.28f * glow),
                 start = Offset(0f, horizon),
                 end = Offset(size.width, horizon),
                 strokeWidth = 1.6f,
@@ -156,7 +158,7 @@ fun CyberBackdrop(
             var y = 0f
             while (y < size.height) {
                 drawLine(
-                    color = Color.Black.copy(alpha = 0.20f),
+                    color = colors.BgDeep.copy(alpha = 0.20f * glow),
                     start = Offset(0f, y),
                     end = Offset(size.width, y),
                     strokeWidth = 1f,
@@ -168,9 +170,9 @@ fun CyberBackdrop(
                 brush = Brush.verticalGradient(
                     colors = listOf(
                         Color.Transparent,
-                        accent.copy(alpha = 0.045f),
-                        accent.copy(alpha = 0.10f),
-                        accent.copy(alpha = 0.045f),
+                        accent.copy(alpha = 0.045f * glow),
+                        accent.copy(alpha = 0.10f * glow),
+                        accent.copy(alpha = 0.045f * glow),
                         Color.Transparent,
                     ),
                     startY = scanY - 120f,
@@ -182,7 +184,7 @@ fun CyberBackdrop(
         }
         val glitchY = size.height * ((scan * 3.7f) % 1f)
         drawRect(
-            color = accent2.copy(alpha = 0.10f),
+            color = accent2.copy(alpha = 0.10f * glow),
             topLeft = Offset(size.width * 0.1f, glitchY),
             size = Size(size.width * 0.8f, 1.5f),
         )
@@ -223,6 +225,7 @@ fun NeonPanel(
 ) {
     val shape = RoundedCornerShape(corner)
     val accent2 = LocalCyber.current.accent2
+    val glow = LocalCyber.current.glow
     Box(
         modifier = modifier
             .clip(shape)
@@ -238,16 +241,16 @@ fun NeonPanel(
             .drawBehind {
                 val radius = corner.toPx()
                 drawRoundRect(
-                    color = accent.copy(alpha = 0.10f),
+                    color = accent.copy(alpha = 0.10f * glow),
                     cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius),
                     style = Stroke(width = 7f),
                 )
                 drawRoundRect(
                     brush = Brush.linearGradient(
                         listOf(
-                            accent.copy(alpha = 0.65f),
-                            accent.copy(alpha = 0.10f),
-                            accent2.copy(alpha = 0.45f),
+                            accent.copy(alpha = 0.65f * glow),
+                            accent.copy(alpha = 0.10f * glow),
+                            accent2.copy(alpha = 0.45f * glow),
                         ),
                     ),
                     cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius),
@@ -413,6 +416,7 @@ fun NeonSeekBar(
     onSeek: (Long) -> Unit,
 ) {
     val duration = max(durationMs, 1L)
+    val colors = Neon
     var dragging by remember { mutableStateOf(false) }
     var dragFraction by remember { mutableFloatStateOf(0f) }
     val fraction = if (dragging) dragFraction else (positionMs.toFloat() / duration).coerceIn(0f, 1f)
@@ -453,7 +457,7 @@ fun NeonSeekBar(
             val trackRight = size.width - 6f
             val trackWidth = trackRight - trackLeft
             drawLine(
-                color = Neon.Surface3,
+                color = colors.Surface3,
                 start = Offset(trackLeft, centerY),
                 end = Offset(trackRight, centerY),
                 strokeWidth = 6f,
@@ -461,7 +465,7 @@ fun NeonSeekBar(
             )
             if (bufferedFraction > 0f) {
                 drawLine(
-                    color = Neon.Dim2.copy(alpha = 0.85f),
+                    color = colors.Dim2.copy(alpha = 0.85f),
                     start = Offset(trackLeft, centerY),
                     end = Offset(trackLeft + trackWidth * bufferedFraction, centerY),
                     strokeWidth = 6f,

@@ -1,5 +1,10 @@
 package com.apkscode.neongalery.ui.screens
 
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,11 +34,14 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,6 +52,10 @@ import androidx.compose.ui.unit.dp
 import com.apkscode.neongalery.data.GalleryRepository
 import com.apkscode.neongalery.ui.GalleryViewModel
 import com.apkscode.neongalery.ui.Screen
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.apkscode.neongalery.ui.components.CyberChip
 import com.apkscode.neongalery.ui.components.CyberSlider
 import com.apkscode.neongalery.ui.components.GlitchText
 import com.apkscode.neongalery.ui.components.NeonButton
@@ -53,6 +65,7 @@ import com.apkscode.neongalery.ui.components.SectionLabel
 import com.apkscode.neongalery.ui.theme.AccentPalettes
 import com.apkscode.neongalery.ui.theme.LocalCyber
 import com.apkscode.neongalery.ui.theme.Neon
+import com.apkscode.neongalery.ui.theme.customAccent
 import com.apkscode.neongalery.util.asBytes
 import kotlin.math.roundToInt
 
@@ -63,13 +76,32 @@ fun SettingsScreen(vm: GalleryViewModel) {
     val favorites by vm.store.favorites.collectAsState()
     val hidden by vm.store.hiddenBuckets.collectAsState()
     val trash by vm.store.trash.collectAsState()
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val accentIndex by vm.store.accentIndex.collectAsState()
+    val themeMode by vm.store.themeMode.collectAsState()
+    val custom by vm.store.customAccent.collectAsState()
+    val hue by vm.store.customHue.collectAsState()
+    val glow by vm.store.glow.collectAsState()
     val scanlines by vm.store.scanlines.collectAsState()
     val grid by vm.store.grid.collectAsState()
     val columns by vm.store.columns.collectAsState()
     val slideshowSeconds by vm.store.slideshowSeconds.collectAsState()
     val showMeta by vm.store.showMeta.collectAsState()
     val roundTiles by vm.store.roundTiles.collectAsState()
+
+    var fullAccess by remember {
+        mutableStateOf(Build.VERSION.SDK_INT >= 30 && Environment.isExternalStorageManager())
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer = object : DefaultLifecycleObserver {
+            override fun onResume(owner: LifecycleOwner) {
+                fullAccess = Build.VERSION.SDK_INT >= 30 && Environment.isExternalStorageManager()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     var cacheSize by remember { mutableIntStateOf(GalleryRepository.cacheSizeBytes()) }
     val totalBytes = remember(all) { all.sumOf { it.sizeBytes } }
@@ -94,7 +126,7 @@ fun SettingsScreen(vm: GalleryViewModel) {
                     )
                     Spacer(Modifier.height(3.dp))
                     Text(
-                        text = "NEONGALERY • V1.0",
+                        text = "NEONGALERY • V0.1",
                         style = MaterialTheme.typography.labelSmall,
                         color = palette.accent,
                     )
@@ -111,33 +143,80 @@ fun SettingsScreen(vm: GalleryViewModel) {
         item {
             SettingsSection(title = "APARIENCIA") {
                 Text(
+                    text = "MODO DE COLOR",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Neon.Dim,
+                )
+                Spacer(Modifier.height(9.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("AUTO", "NOCHE", "CLARO").forEachIndexed { index, label ->
+                        CyberChip(
+                            text = label,
+                            selected = themeMode == index,
+                            onClick = { vm.store.setThemeMode(index) },
+                        )
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+                Text(
                     text = "PALETA DE ACENTO",
                     style = MaterialTheme.typography.labelSmall,
                     color = Neon.Dim,
                 )
                 Spacer(Modifier.height(9.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                    AccentPalettes.forEachIndexed { index, accent ->
-                        val selected = index == accentIndex
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    Brush.linearGradient(
-                                        listOf(accent.primary, accent.secondary),
-                                    ),
-                                )
-                                .border(
-                                    if (selected) 2.dp else 1.dp,
-                                    if (selected) Color.White else Color.White.copy(alpha = 0.20f),
-                                    CircleShape,
-                                )
-                                .clickable { vm.store.setAccent(index) },
-                        )
+                AccentPalettes.chunked(6).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                        row.forEach { accent ->
+                            val index = AccentPalettes.indexOf(accent)
+                            val selected = index == accentIndex && !custom
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        Brush.linearGradient(
+                                            listOf(accent.primary, accent.secondary),
+                                        ),
+                                    )
+                                    .border(
+                                        if (selected) 2.dp else 1.dp,
+                                        if (selected) Neon.Text else Neon.Text.copy(alpha = 0.25f),
+                                        CircleShape,
+                                    )
+                                    .clickable { vm.store.setAccent(index) },
+                            )
+                        }
                     }
+                    Spacer(Modifier.height(7.dp))
                 }
-                Spacer(Modifier.height(14.dp))
+                CyberChip(
+                    text = "COLOR PERSONALIZADO",
+                    selected = custom,
+                    accent = customAccent(hue).primary,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = { vm.store.setCustomAccent(!custom) },
+                )
+                if (custom) {
+                    Spacer(Modifier.height(8.dp))
+                    SettingSlider(
+                        label = "MATIZ DEL ACENTO",
+                        value = hue.toFloat(),
+                        range = 0f..360f,
+                        display = "$hue°",
+                        steps = 35,
+                        onChange = { vm.store.setCustomHue(it.roundToInt()) },
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                SettingSlider(
+                    label = "INTENSIDAD NEÓN",
+                    value = glow.toFloat(),
+                    range = 30f..100f,
+                    display = "$glow%",
+                    steps = 6,
+                    onChange = { vm.store.setGlow(it.roundToInt()) },
+                )
+                Spacer(Modifier.height(8.dp))
                 SettingToggle(
                     title = "SCANLINES",
                     subtitle = "Líneas CRT sobre el fondo",
@@ -182,6 +261,43 @@ fun SettingsScreen(vm: GalleryViewModel) {
                     display = "${slideshowSeconds}s",
                     steps = 27,
                     onChange = { vm.store.setSlideshowSeconds(it.roundToInt()) },
+                )
+            }
+        }
+
+        item {
+            SettingsSection(title = "BORRADO") {
+                Text(
+                    text = "Los archivos se borran con el diálogo de Android. Si tu móvil lo bloquea, activa el acceso total a archivos para borrar sin preguntar.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Neon.Dim,
+                )
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = if (fullAccess) "ACCESO TOTAL: ACTIVO" else "ACCESO TOTAL: NO ACTIVO",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (fullAccess) Neon.Lime else Neon.Yellow,
+                )
+                Spacer(Modifier.height(10.dp))
+                NeonButton(
+                    text = "DAR ACCESO A ARCHIVOS",
+                    icon = Icons.Rounded.Delete,
+                    modifier = Modifier.fillMaxWidth(),
+                    accent = palette.accent,
+                    onClick = {
+                        if (Build.VERSION.SDK_INT >= 30) {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(
+                                        Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                                        Uri.fromParts("package", context.packageName, null),
+                                    ),
+                                )
+                            }.onFailure { vm.showMessage("ESTE MÓVIL NO OFRECE ESTA OPCIÓN") }
+                        } else {
+                            vm.showMessage("ANDROID 11 O SUPERIOR NECESARIO")
+                        }
+                    },
                 )
             }
         }
