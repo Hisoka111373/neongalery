@@ -163,9 +163,11 @@ fun ViewerScreen(vm: GalleryViewModel) {
 
     LaunchedEffect(slideshow, pagerState.currentPage) {
         if (!slideshow) return@LaunchedEffect
+        if (itemsRef.value.isEmpty()) return@LaunchedEffect
         val item = itemsRef.value.getOrNull(pagerState.currentPage) ?: return@LaunchedEffect
         if (item.isVideo) return@LaunchedEffect
         delay(slideshowSeconds * 1000L)
+        if (itemsRef.value.isEmpty()) return@LaunchedEffect
         val next = (pagerState.currentPage + 1) % itemsRef.value.size
         pagerState.animateScrollToPage(next)
     }

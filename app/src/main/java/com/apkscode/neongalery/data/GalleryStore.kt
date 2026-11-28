@@ -208,12 +208,12 @@ class GalleryStore(context: Context) {
 
     private fun hex(bytes: ByteArray): String = bytes.joinToString("") { "%02x".format(it) }
 
-    private fun decodeHex(value: String): ByteArray {
-        if (value.length % 2 != 0) return ByteArray(0)
-        return ByteArray(value.length / 2) { index ->
+    private fun decodeHex(value: String): ByteArray = runCatching {
+        if (value.length % 2 != 0) return@runCatching ByteArray(0)
+        ByteArray(value.length / 2) { index ->
             value.substring(index * 2, index * 2 + 2).toInt(16).toByte()
         }
-    }
+    }.getOrDefault(ByteArray(0))
 
     private fun loadAlbums(): List<Album> = runCatching {
         val stored = prefs.getString(KEY_ALBUMS, "").orEmpty()

@@ -29,11 +29,11 @@ fun Long.asBytes(): String {
 
 fun Long.asDate(): String = DateTimeFormatter
     .ofPattern("dd MMM yyyy", Locale.getDefault())
-    .format(instant())
+    .format(instant().atZone(ZoneId.systemDefault()).toLocalDateTime())
 
 fun Long.asDateTime(): String = DateTimeFormatter
     .ofPattern("dd MMM yyyy • HH:mm", Locale.getDefault())
-    .format(instant())
+    .format(instant().atZone(ZoneId.systemDefault()).toLocalDateTime())
 
 fun Long.asDayTitle(): String {
     val date = instant().atZone(ZoneId.systemDefault()).toLocalDate()
