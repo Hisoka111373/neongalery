@@ -28,6 +28,7 @@ import com.apkscode.neongalery.data.GalleryItem
 import com.apkscode.neongalery.ui.GalleryViewModel
 import com.apkscode.neongalery.ui.LocalDeleteHandler
 import com.apkscode.neongalery.ui.Screen
+import com.apkscode.neongalery.ui.components.AlbumPickerDialog
 import com.apkscode.neongalery.ui.components.CyberDialog
 import com.apkscode.neongalery.ui.components.CyberSearchField
 import com.apkscode.neongalery.ui.components.CyberTopBar
@@ -44,25 +45,21 @@ import com.apkscode.neongalery.util.asBytes
 fun FolderScreen(vm: GalleryViewModel, screen: Screen.Folder) {
     val context = LocalContext.current
     val palette = LocalCyber.current
-    val all by vm.items.collectAsState()
+    val bucketItems by vm.bucketItemsFlow(screen.bucketId).collectAsState()
+    val albums by vm.albums.collectAsState()
     val favorites by vm.store.favorites.collectAsState()
     val selected by vm.selected.collectAsState()
     val selectedItems by vm.selectedItems.collectAsState()
     val columns by vm.store.columns.collectAsState()
     val deleteHandler = LocalDeleteHandler.current
     var query by remember { mutableStateOf("") }
+    var albumPicker by remember { mutableStateOf(false) }
     var deleteTargets by remember { mutableStateOf<List<GalleryItem>?>(null) }
 
-    val sort by vm.sort.collectAsState()
-    val items = remember(all, query, screen.bucketId, sort) {
-        vm.sortItems(
-            all
-                .filter { it.bucketId == screen.bucketId }
-                .filter {
-                    query.isBlank() ||
-                        it.name.contains(query, ignoreCase = true)
-                },
-        )
+    val items = remember(bucketItems, query) {
+        bucketItems.filter {
+            query.isBlank() || it.name.contains(query, ignoreCase = true)
+        }
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -77,6 +74,9 @@ fun FolderScreen(vm: GalleryViewModel, screen: Screen.Folder) {
                 onHide = { vm.hideSelectionBuckets() },
                 onTrash = { vm.moveToTrash(selectedItems) },
                 onDelete = { deleteTargets = selectedItems },
+                onAlbum = { albumPicker = true },
+                onSecure = { vm.addToSecure(selectedItems.map { it.key }) },
+                onZip = { vm.exportZipSelection() },
             )
         } else {
             CyberTopBar(
@@ -124,6 +124,23 @@ fun FolderScreen(vm: GalleryViewModel, screen: Screen.Folder) {
                 )
             }
         }
+    }
+
+    if (albumPicker) {
+        AlbumPickerDialog(
+            albums = albums,
+            count = selectedItems.size,
+            onDismiss = { albumPicker = false },
+            onPick = { id ->
+                vm.addToAlbum(id, selectedItems.map { it.key })
+                albumPicker = false
+            },
+            onCreate = { name ->
+                val id = vm.createAlbum(name, selectedItems.map { it.key })
+                albumPicker = false
+                if (id != null) vm.navigate(Screen.Album(id))
+            },
+        )
     }
 
     deleteTargets?.let { targets ->

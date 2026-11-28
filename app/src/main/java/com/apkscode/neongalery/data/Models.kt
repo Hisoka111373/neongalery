@@ -53,6 +53,26 @@ enum class GallerySort(val label: String) {
     NAME("NOMBRE"),
     SIZE("TAMAÑO"),
     FOLDER("CARPETA"),
+    TIMELINE("LÍNEA DE TIEMPO"),
+}
+
+@Immutable
+data class Album(
+    val id: String,
+    val name: String,
+    val keys: Set<String>,
+    val createdAt: Long = System.currentTimeMillis(),
+) {
+    val key: String get() = id
+}
+
+@Immutable
+data class DuplicateGroup(
+    val hash: String,
+    val items: List<GalleryItem>,
+) {
+    val key: String get() = hash
+    val wastedBytes: Long get() = items.drop(1).sumOf { it.sizeBytes }
 }
 
 enum class PhotoAspect(val label: String, val ratio: Float?) {

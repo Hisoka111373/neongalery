@@ -76,7 +76,10 @@ import com.apkscode.neongalery.data.GalleryItem
 import com.apkscode.neongalery.data.GalleryRepository
 import com.apkscode.neongalery.ui.theme.LocalCyber
 import com.apkscode.neongalery.ui.theme.Neon
+import com.apkscode.neongalery.util.asBytes
 import com.apkscode.neongalery.util.asClock
+import com.apkscode.neongalery.util.asDateTime
+import com.apkscode.neongalery.util.asDayHeader
 import com.apkscode.neongalery.util.asDayTitle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -91,6 +94,7 @@ fun GalleryThumb(
     showFavorite: Boolean = false,
     favorite: Boolean = false,
     contentScale: ContentScale = ContentScale.Crop,
+    showMeta: Boolean = false,
 ) {
     val context = LocalContext.current
     val palette = LocalCyber.current
@@ -181,6 +185,34 @@ fun GalleryThumb(
                 )
             }
         }
+        if (showMeta) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f)),
+                        ),
+                    )
+                    .padding(horizontal = 5.dp, vertical = 4.dp),
+            ) {
+                Text(
+                    text = "${item.sizeBytes.asBytes()} • ${item.resolution}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Neon.Text,
+                    fontSize = 8.sp,
+                    maxLines = 1,
+                )
+                Text(
+                    text = "${item.dateAddedMs.asDateTime()} • ${item.extension}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.accent,
+                    fontSize = 7.sp,
+                    maxLines = 1,
+                )
+            }
+        }
     }
 }
 
@@ -198,27 +230,29 @@ fun GalleryTile(
     onLongClick: () -> Unit,
 ) {
     val palette = LocalCyber.current
+    val tileShape = if (palette.roundTiles) CircleShape else RoundedCornerShape(11.dp)
     Box(
         modifier = modifier
             .aspectRatio(1f)
-            .clip(RoundedCornerShape(11.dp))
+            .clip(tileShape)
             .background(Neon.Surface2)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
     ) {
         GalleryThumb(
             item = item,
             modifier = Modifier.fillMaxSize(),
-            corner = 0,
+            corner = if (palette.roundTiles) 500 else 0,
             showFavorite = !selecting,
             favorite = favorite,
             showDuration = true,
+            showMeta = palette.showMeta,
         )
         if (selected) {
             Box(
                 Modifier
                     .fillMaxSize()
                     .background(palette.accent.copy(alpha = 0.20f))
-                    .border(2.dp, palette.accent, RoundedCornerShape(11.dp)),
+                    .border(2.dp, palette.accent, tileShape),
             )
         }
         if (selecting) {
@@ -277,12 +311,15 @@ fun GalleryGrid(
     headerDates: Boolean,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(16.dp),
+    timeline: Boolean = false,
     onOpen: (index: Int) -> Unit,
     onLongPress: (GalleryItem) -> Unit,
 ) {
-    val groups = remember(items, headerDates) {
+    val groups = remember(items, headerDates, timeline) {
         if (headerDates) {
-            items.groupBy { it.dateAddedMs.asDayTitle() }.toList()
+            items.groupBy {
+                if (timeline) it.dateAddedMs.asDayHeader() else it.dateAddedMs.asDayTitle()
+            }.toList()
         } else {
             listOf(null to items)
         }

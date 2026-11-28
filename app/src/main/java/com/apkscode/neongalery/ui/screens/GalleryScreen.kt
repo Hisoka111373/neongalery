@@ -41,6 +41,8 @@ import com.apkscode.neongalery.data.GallerySort
 import com.apkscode.neongalery.data.GalleryTab
 import com.apkscode.neongalery.ui.GalleryViewModel
 import com.apkscode.neongalery.ui.LocalDeleteHandler
+import com.apkscode.neongalery.ui.Screen
+import com.apkscode.neongalery.ui.components.AlbumPickerDialog
 import com.apkscode.neongalery.ui.components.CyberChip
 import com.apkscode.neongalery.ui.components.CyberDialog
 import com.apkscode.neongalery.ui.components.CyberSearchField
@@ -69,6 +71,7 @@ fun GalleryScreen(vm: GalleryViewModel, favoritesMode: Boolean = false) {
     val selectedItems by vm.selectedItems.collectAsState()
     val columns by vm.store.columns.collectAsState()
     val loading by vm.loading.collectAsState()
+    val albums by vm.albums.collectAsState()
     val deleteHandler = LocalDeleteHandler.current
 
     val items = remember(raw, favoritesMode, tab, query, hidden) {
@@ -93,6 +96,7 @@ fun GalleryScreen(vm: GalleryViewModel, favoritesMode: Boolean = false) {
     }
 
     var sortOpen by remember { mutableStateOf(false) }
+    var albumPicker by remember { mutableStateOf(false) }
     var deleteTargets by remember { mutableStateOf<List<GalleryItem>?>(null) }
 
     Column(Modifier.fillMaxSize()) {
@@ -107,6 +111,9 @@ fun GalleryScreen(vm: GalleryViewModel, favoritesMode: Boolean = false) {
                 onHide = { vm.hideSelectionBuckets() },
                 onTrash = { vm.moveToTrash(selectedItems) },
                 onDelete = { deleteTargets = selectedItems },
+                onAlbum = { albumPicker = true },
+                onSecure = { vm.addToSecure(selectedItems.map { it.key }) },
+                onZip = { vm.exportZipSelection() },
             )
         } else {
             Row(
@@ -212,7 +219,10 @@ fun GalleryScreen(vm: GalleryViewModel, favoritesMode: Boolean = false) {
                         columns = columns,
                         favorites = favorites,
                         selected = selected,
-                        headerDates = sort == GallerySort.NEWEST || sort == GallerySort.OLDEST,
+                        headerDates = sort == GallerySort.NEWEST ||
+                            sort == GallerySort.OLDEST ||
+                            sort == GallerySort.TIMELINE,
+                        timeline = sort == GallerySort.TIMELINE,
                         contentPadding = PaddingValues(
                             start = 16.dp,
                             end = 16.dp,
@@ -264,6 +274,23 @@ fun GalleryScreen(vm: GalleryViewModel, favoritesMode: Boolean = false) {
                 onClick = { sortOpen = false },
             )
         }
+    }
+
+    if (albumPicker) {
+        AlbumPickerDialog(
+            albums = albums,
+            count = selectedItems.size,
+            onDismiss = { albumPicker = false },
+            onPick = { id ->
+                vm.addToAlbum(id, selectedItems.map { it.key })
+                albumPicker = false
+            },
+            onCreate = { name ->
+                val id = vm.createAlbum(name, selectedItems.map { it.key })
+                albumPicker = false
+                if (id != null) vm.navigate(Screen.Album(id))
+            },
+        )
     }
 
     deleteTargets?.let { targets ->

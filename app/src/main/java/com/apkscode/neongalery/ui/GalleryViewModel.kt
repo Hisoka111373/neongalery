@@ -4,12 +4,17 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.apkscode.neongalery.data.Album
+import com.apkscode.neongalery.data.DuplicateGroup
 import com.apkscode.neongalery.data.GalleryBucket
 import com.apkscode.neongalery.data.GalleryItem
 import com.apkscode.neongalery.data.GalleryRepository
 import com.apkscode.neongalery.data.GallerySort
 import com.apkscode.neongalery.data.GalleryStore
 import com.apkscode.neongalery.data.GalleryTab
+import com.apkscode.neongalery.util.DuplicateDetector
+import com.apkscode.neongalery.util.MediaActions
+import com.apkscode.neongalery.util.ZipExport
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -25,10 +30,14 @@ sealed interface Screen {
     data object Folders : Screen
     data object Favorites : Screen
     data object Trash : Screen
+    data object Albums : Screen
+    data object Duplicates : Screen
+    data object Secure : Screen
     data object Settings : Screen
     data object Viewer : Screen
     data object Editor : Screen
     data class Folder(val bucketId: String, val name: String) : Screen
+    data class Album(val albumId: String) : Screen
 }
 
 data class ViewerState(
@@ -97,18 +106,18 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
                 .sortedWith(comparator(sort))
                 .toList()
         },
-        store.trash,
-    ) { items, trash -> items.filter { it.key !in trash } }
+        combine(store.trash, store.secureKeys) { trash, secure -> trash + secure },
+    ) { items, excluded -> items.filterNot { it.key in excluded } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val favoriteItems: StateFlow<List<GalleryItem>> = combine(
         _items,
         store.favorites,
-        store.trash,
+        combine(store.trash, store.secureKeys) { trash, secure -> trash + secure },
         _sort,
-    ) { items, favorites, trash, sort ->
+    ) { items, favorites, excluded, sort ->
         items
-            .filter { it.key in favorites && it.key !in trash }
+            .filter { it.key in favorites && it.key !in excluded }
             .sortedWith(comparator(sort))
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -125,14 +134,46 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
     val buckets: StateFlow<List<GalleryBucket>> = combine(
         _items,
         store.hiddenBuckets,
-        store.trash,
+        combine(store.trash, store.secureKeys) { trash, secure -> trash + secure },
         _sort,
-    ) { items, hidden, trash, _ ->
+    ) { items, hidden, excluded, _ ->
         GalleryRepository.buckets(
             items
-                .filter { it.key !in trash }
+                .filterNot { it.key in excluded }
                 .filter { it.bucketId !in hidden && it.bucketName !in hidden },
         )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val albums: StateFlow<List<Album>> = store.albums
+
+    val secureItems: StateFlow<List<GalleryItem>> = combine(
+        _items,
+        store.secureKeys,
+        store.trash,
+        _sort,
+    ) { items, secure, trash, sort ->
+        items
+            .filter { it.key in secure && it.key !in trash }
+            .sortedWith(comparator(sort))
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    private val _duplicateGroups = MutableStateFlow<List<DuplicateGroup>>(emptyList())
+    val duplicateGroups: StateFlow<List<DuplicateGroup>> = _duplicateGroups.asStateFlow()
+
+    private val _duplicatesBusy = MutableStateFlow(false)
+    val duplicatesBusy: StateFlow<Boolean> = _duplicatesBusy.asStateFlow()
+
+    fun bucketItemsFlow(bucketId: String): StateFlow<List<GalleryItem>> = combine(
+        _items,
+        store.hiddenBuckets,
+        combine(store.trash, store.secureKeys) { trash, secure -> trash + secure },
+        _sort,
+    ) { items, hidden, excluded, sort ->
+        items
+            .filter { it.bucketId.ifBlank { it.bucketName } == bucketId }
+            .filterNot { it.key in excluded }
+            .filter { it.bucketId !in hidden && it.bucketName !in hidden }
+            .sortedWith(comparator(sort))
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val selectedItems: StateFlow<List<GalleryItem>> = combine(_items, _selected) { items, keys ->
@@ -221,9 +262,126 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
         navigate(Screen.Folder(bucketId, name))
     }
 
-    fun itemsForBucket(bucketId: String): List<GalleryItem> = _items.value
-        .filter { it.bucketId == bucketId && it.bucketId !in store.hiddenBuckets.value }
-        .sortedWith(comparator(_sort.value))
+    fun itemsForBucket(bucketId: String): List<GalleryItem> = bucketItemsFlow(bucketId).value
+
+    fun albumItemsFlow(albumId: String): StateFlow<List<GalleryItem>> = combine(
+        _items,
+        store.albums,
+        combine(store.trash, store.secureKeys) { trash, secure -> trash + secure },
+        _sort,
+    ) { items, allAlbums, excluded, sort ->
+        val keys = allAlbums.firstOrNull { it.id == albumId }?.keys.orEmpty()
+        items
+            .filter { it.key in keys && it.key !in excluded }
+            .sortedWith(comparator(sort))
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun createAlbum(name: String, keys: Collection<String>): String? {
+        if (keys.isEmpty()) {
+            _message.value = "SELECCIONA AL MENOS UN ARCHIVO"
+            return null
+        }
+        val id = store.createAlbum(name, keys)
+        _message.value = "ÁLBUM CREADO"
+        _selected.value = emptySet()
+        return id
+    }
+
+    fun renameAlbum(id: String, name: String) {
+        store.renameAlbum(id, name)
+        _message.value = "ÁLBUM RENOMBRADO"
+    }
+
+    fun deleteAlbum(id: String) {
+        store.deleteAlbum(id)
+        back()
+        _message.value = "ÁLBUM ELIMINADO (LOS ARCHIVOS SIGUEN EN LA GALERÍA)"
+    }
+
+    fun addToAlbum(id: String, keys: Collection<String>) {
+        if (keys.isEmpty()) return
+        store.addToAlbum(id, keys)
+        _message.value = "${keys.size} ARCHIVOS AÑADIDOS AL ÁLBUM"
+        _selected.value = emptySet()
+    }
+
+    fun removeFromAlbum(id: String, keys: Collection<String>) {
+        if (keys.isEmpty()) return
+        store.removeFromAlbum(id, keys)
+        _message.value = "${keys.size} ARCHIVOS QUITADOS DEL ÁLBUM"
+        _selected.value = emptySet()
+    }
+
+    fun computeDuplicates() {
+        if (_duplicatesBusy.value) return
+        viewModelScope.launch {
+            _duplicatesBusy.value = true
+            _duplicateGroups.value = withContext(Dispatchers.IO) {
+                DuplicateDetector.findGroups(getApplication(), visibleItems.value)
+            }
+            _duplicatesBusy.value = false
+            _message.value = if (_duplicateGroups.value.isEmpty()) {
+                "NO HAY ARCHIVOS DUPLICADOS"
+            } else {
+                "${_duplicateGroups.value.size} GRUPOS DUPLICADOS"
+            }
+        }
+    }
+
+    fun clearDuplicates() {
+        _duplicateGroups.value = emptyList()
+    }
+
+    fun isSecurePinSet(): Boolean = store.securePinSet.value
+
+    fun setSecurePin(pin: String): Boolean {
+        if (pin.length < 4) {
+            _message.value = "EL PIN DEBE TENER AL MENOS 4 DÍGITOS"
+            return false
+        }
+        store.setSecurePin(pin)
+        _message.value = "PIN DE SEGURIDAD CREADO"
+        return true
+    }
+
+    fun unlockSecure(pin: String): Boolean {
+        val ok = store.verifyPin(pin)
+        if (!ok) _message.value = "PIN INCORRECTO"
+        return ok
+    }
+
+    fun addToSecure(keys: Collection<String>) {
+        if (keys.isEmpty()) return
+        if (!store.securePinSet.value) {
+            _message.value = "CREA UN PIN EN LA CARPETA SEGURA PRIMERO"
+            return
+        }
+        store.addSecure(keys)
+        _message.value = "${keys.size} ARCHIVOS EN LA CARPETA SEGURA"
+        _selected.value = emptySet()
+    }
+
+    fun removeFromSecure(keys: Collection<String>) {
+        if (keys.isEmpty()) return
+        store.removeSecure(keys)
+        _message.value = "${keys.size} ARCHIVOS DEVUELTOS A LA GALERÍA"
+        _selected.value = emptySet()
+    }
+
+    fun exportZipSelection() {
+        val items = selectedItems.value
+        if (items.isEmpty()) return
+        viewModelScope.launch {
+            val uri = ZipExport.export(getApplication(), items)
+            if (uri == null) {
+                _message.value = "NO SE PUDO CREAR EL ZIP"
+            } else {
+                MediaActions.shareUris(getApplication(), listOf(uri), "application/zip")
+                _message.value = "ZIP CREADO EN DESCARGAS/NEONGALERY"
+                _selected.value = emptySet()
+            }
+        }
+    }
 
     fun openViewer(items: List<GalleryItem>, index: Int) {
         if (items.isEmpty()) return
@@ -367,5 +525,7 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
         GallerySort.SIZE -> compareByDescending { it.sizeBytes }
         GallerySort.FOLDER -> compareBy<GalleryItem> { it.bucketName.lowercase() }
             .thenByDescending { it.dateAddedSeconds }
+        GallerySort.TIMELINE -> compareByDescending<GalleryItem> { it.dateAddedSeconds }
+            .thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }
     }
 }

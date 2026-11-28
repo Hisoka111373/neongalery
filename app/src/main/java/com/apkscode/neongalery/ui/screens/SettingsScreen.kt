@@ -68,6 +68,8 @@ fun SettingsScreen(vm: GalleryViewModel) {
     val grid by vm.store.grid.collectAsState()
     val columns by vm.store.columns.collectAsState()
     val slideshowSeconds by vm.store.slideshowSeconds.collectAsState()
+    val showMeta by vm.store.showMeta.collectAsState()
+    val roundTiles by vm.store.roundTiles.collectAsState()
 
     var cacheSize by remember { mutableIntStateOf(GalleryRepository.cacheSizeBytes()) }
     val totalBytes = remember(all) { all.sumOf { it.sizeBytes } }
@@ -149,6 +151,20 @@ fun SettingsScreen(vm: GalleryViewModel) {
                     checked = grid,
                     accent = palette.accent2,
                     onChange = { vm.store.setGrid(it) },
+                )
+                SettingToggle(
+                    title = "METADATOS EN MINIATURAS",
+                    subtitle = "Tamaño, fecha, resolución y extensión",
+                    checked = showMeta,
+                    accent = Neon.Lime,
+                    onChange = { vm.store.setShowMeta(it) },
+                )
+                SettingToggle(
+                    title = "BALDOSAS REDONDAS",
+                    subtitle = "Forma circular en la cuadrícula",
+                    checked = roundTiles,
+                    accent = Neon.Yellow,
+                    onChange = { vm.store.setRoundTiles(it) },
                 )
                 Spacer(Modifier.height(10.dp))
                 SettingSlider(

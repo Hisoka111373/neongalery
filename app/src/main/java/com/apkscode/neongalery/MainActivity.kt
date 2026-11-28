@@ -70,6 +70,8 @@ class MainActivity : ComponentActivity() {
             val accentIndex by store.accentIndex.collectAsState()
             val scanlines by store.scanlines.collectAsState()
             val grid by store.grid.collectAsState()
+            val showMeta by store.showMeta.collectAsState()
+            val roundTiles by store.roundTiles.collectAsState()
             val accent = AccentPalettes.getOrElse(accentIndex) { AccentPalettes.first() }
 
             CyberTheme(
@@ -78,6 +80,8 @@ class MainActivity : ComponentActivity() {
                     accent2 = accent.secondary,
                     scanlines = scanlines,
                     grid = grid,
+                    showMeta = showMeta,
+                    roundTiles = roundTiles,
                 ),
             ) {
                 GalleryRoot(

@@ -60,4 +60,9 @@ fun Long.asDayHeader(): String {
     }
 }
 
+fun Long.asMonthHeader(): String = DateTimeFormatter
+    .ofPattern("MMMM yyyy", Locale.getDefault())
+    .format(instant().atZone(ZoneId.systemDefault()).toLocalDate())
+    .uppercase(Locale.getDefault())
+
 private fun Long.instant(): Instant = Instant.ofEpochMilli(this)

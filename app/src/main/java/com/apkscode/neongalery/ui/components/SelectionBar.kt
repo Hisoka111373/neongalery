@@ -16,10 +16,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Wallpaper
@@ -48,6 +51,9 @@ fun SelectionBar(
     onHide: () -> Unit,
     onTrash: () -> Unit,
     onDelete: () -> Unit,
+    onAlbum: () -> Unit = {},
+    onSecure: () -> Unit = {},
+    onZip: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalCyber.current
@@ -118,6 +124,9 @@ fun SelectionBar(
             ) {
                 SelectionAction(Icons.Rounded.Share, "COMPARTIR", palette.accent, onShare)
                 SelectionAction(Icons.Rounded.Favorite, "FAVORITO", palette.accent2, onFavorite)
+                SelectionAction(Icons.Rounded.Album, "ÁLBUM", palette.accent2, onAlbum)
+                SelectionAction(Icons.Rounded.Lock, "SEGURO", Neon.Purple, onSecure)
+                SelectionAction(Icons.Rounded.Archive, "ZIP", Neon.Lime, onZip)
                 SelectionAction(Icons.Rounded.Wallpaper, "FONDO", Neon.Lime, onWallpaper)
                 SelectionAction(Icons.Rounded.VisibilityOff, "OCULTAR", Neon.Yellow, onHide)
                 SelectionAction(Icons.Rounded.Delete, "PAPELERA", Neon.Yellow, onTrash)

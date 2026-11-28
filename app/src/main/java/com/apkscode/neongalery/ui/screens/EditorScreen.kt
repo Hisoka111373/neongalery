@@ -29,8 +29,10 @@ import androidx.compose.material.icons.rounded.Flip
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.RotateLeft
 import androidx.compose.material.icons.rounded.RotateRight
+import androidx.compose.material.icons.rounded.Redo
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Undo
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -81,6 +83,17 @@ private enum class EditorTool(val label: String) {
     TRANSFORM("TRANSFORMAR"),
 }
 
+private data class EditorState(
+    val rotation: Int = 0,
+    val flipH: Boolean = false,
+    val flipV: Boolean = false,
+    val aspect: PhotoAspect = PhotoAspect.ORIGINAL,
+    val filter: PhotoFilter = PhotoFilter.ORIGINAL,
+    val brightness: Float = 0f,
+    val contrast: Float = 1f,
+    val saturation: Float = 1f,
+)
+
 @Composable
 fun EditorScreen(vm: GalleryViewModel) {
     val context = LocalContext.current
@@ -97,36 +110,58 @@ fun EditorScreen(vm: GalleryViewModel) {
             GalleryRepository.loadFullImage(context, item, 2048)
         }
     }
-    var rotation by remember(item.key) { mutableIntStateOf(0) }
-    var flipH by remember(item.key) { mutableStateOf(false) }
-    var flipV by remember(item.key) { mutableStateOf(false) }
-    var aspect by remember(item.key) { mutableStateOf(PhotoAspect.ORIGINAL) }
-    var filter by remember(item.key) { mutableStateOf(PhotoFilter.ORIGINAL) }
-    var brightness by remember(item.key) { mutableFloatStateOf(0f) }
-    var contrast by remember(item.key) { mutableFloatStateOf(1f) }
-    var saturation by remember(item.key) { mutableFloatStateOf(1f) }
+    var edit by remember(item.key) { mutableStateOf(EditorState()) }
+    var history by remember(item.key) { mutableStateOf(listOf(EditorState())) }
+    var historyIndex by remember(item.key) { mutableIntStateOf(0) }
     var tool by remember(item.key) { mutableStateOf(EditorTool.FILTERS) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
-    val transformed by produceState<Bitmap?>(null, base, rotation, flipH, flipV, aspect) {
+    fun commit(next: EditorState) {
+        if (next == edit) return
+        edit = next
+        val updated = (history.take(historyIndex + 1) + next).takeLast(40)
+        history = updated
+        historyIndex = updated.lastIndex
+    }
+
+    fun undo() {
+        if (historyIndex <= 0) return
+        historyIndex--
+        edit = history[historyIndex]
+    }
+
+    fun redo() {
+        if (historyIndex >= history.lastIndex) return
+        historyIndex++
+        edit = history[historyIndex]
+    }
+
+    val transformed by produceState<Bitmap?>(
+        null,
+        base,
+        edit.rotation,
+        edit.flipH,
+        edit.flipV,
+        edit.aspect,
+    ) {
         val source = base
         value = if (source == null) {
             null
         } else {
             withContext(Dispatchers.Default) {
                 runCatching {
-                    transformBitmap(source, rotation, flipH, flipV, aspect)
+                    transformBitmap(source, edit.rotation, edit.flipH, edit.flipV, edit.aspect)
                 }.getOrNull()
             }
         }
     }
-    val matrix = remember(filter, brightness, contrast, saturation) {
+    val matrix = remember(edit.filter, edit.brightness, edit.contrast, edit.saturation) {
         buildPhotoMatrix(
-            filter = filter,
-            brightness = brightness,
-            contrast = contrast,
-            saturation = saturation,
+            filter = edit.filter,
+            brightness = edit.brightness,
+            contrast = edit.contrast,
+            saturation = edit.saturation,
         )
     }
     val colorFilter = remember(matrix) { ColorFilter.colorMatrix(matrix) }
@@ -186,20 +221,27 @@ fun EditorScreen(vm: GalleryViewModel) {
                 )
             }
             NeonIconButton(
+                Icons.Rounded.Undo,
+                "Deshacer",
+                tint = if (historyIndex > 0) palette.accent else Neon.Dim2,
+                size = 34.dp,
+                onClick = { undo() },
+            )
+            Spacer(Modifier.width(4.dp))
+            NeonIconButton(
+                Icons.Rounded.Redo,
+                "Rehacer",
+                tint = if (historyIndex < history.lastIndex) palette.accent else Neon.Dim2,
+                size = 34.dp,
+                onClick = { redo() },
+            )
+            Spacer(Modifier.width(4.dp))
+            NeonIconButton(
                 Icons.Rounded.RestartAlt,
                 "Restablecer",
                 tint = Neon.Dim,
-                size = 36.dp,
-                onClick = {
-                    rotation = 0
-                    flipH = false
-                    flipV = false
-                    aspect = PhotoAspect.ORIGINAL
-                    filter = PhotoFilter.ORIGINAL
-                    brightness = 0f
-                    contrast = 1f
-                    saturation = 1f
-                },
+                size = 34.dp,
+                onClick = { commit(EditorState()) },
             )
             Spacer(Modifier.width(6.dp))
             NeonIconButton(
@@ -303,20 +345,26 @@ fun EditorScreen(vm: GalleryViewModel) {
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         items(PhotoFilter.entries) { entry ->
-                            val previewFilter = remember(entry, brightness, contrast, saturation, transformed) {
+                            val previewFilter = remember(
+                                entry,
+                                edit.brightness,
+                                edit.contrast,
+                                edit.saturation,
+                                transformed,
+                            ) {
                                 ColorFilter.colorMatrix(
                                     buildPhotoMatrix(
                                         entry,
-                                        brightness,
-                                        contrast,
-                                        saturation,
+                                        edit.brightness,
+                                        edit.contrast,
+                                        edit.saturation,
                                     ),
                                 )
                             }
                             Column(
                                 modifier = Modifier
                                     .width(64.dp)
-                                    .clickable { filter = entry },
+                                    .clickable { commit(edit.copy(filter = entry)) },
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
                                 Box(
@@ -324,8 +372,8 @@ fun EditorScreen(vm: GalleryViewModel) {
                                         .size(58.dp)
                                         .clip(RoundedCornerShape(9.dp))
                                         .border(
-                                            if (filter == entry) 2.dp else 1.dp,
-                                            if (filter == entry) palette.accent
+                                            if (edit.filter == entry) 2.dp else 1.dp,
+                                            if (edit.filter == entry) palette.accent
                                             else Neon.Dim2.copy(alpha = 0.4f),
                                             RoundedCornerShape(9.dp),
                                         ),
@@ -345,7 +393,7 @@ fun EditorScreen(vm: GalleryViewModel) {
                                 Text(
                                     text = entry.label,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (filter == entry) palette.accent else Neon.Dim,
+                                    color = if (edit.filter == entry) palette.accent else Neon.Dim,
                                     fontSize = 8.sp,
                                 )
                             }
@@ -359,24 +407,27 @@ fun EditorScreen(vm: GalleryViewModel) {
                     ) {
                         EditorSlider(
                             label = "BRILLO",
-                            value = brightness,
+                            value = edit.brightness,
                             range = -60f..60f,
-                            display = brightness.toInt().toString(),
-                            onChange = { brightness = it },
+                            display = edit.brightness.toInt().toString(),
+                            onChange = { edit = edit.copy(brightness = it) },
+                            onCommit = { commit(edit) },
                         )
                         EditorSlider(
                             label = "CONTRASTE",
-                            value = contrast,
+                            value = edit.contrast,
                             range = 0.5f..1.8f,
-                            display = String.format("%.2f", contrast),
-                            onChange = { contrast = it },
+                            display = String.format("%.2f", edit.contrast),
+                            onChange = { edit = edit.copy(contrast = it) },
+                            onCommit = { commit(edit) },
                         )
                         EditorSlider(
                             label = "SATURACIÓN",
-                            value = saturation,
+                            value = edit.saturation,
                             range = 0f..2f,
-                            display = String.format("%.2f", saturation),
-                            onChange = { saturation = it },
+                            display = String.format("%.2f", edit.saturation),
+                            onChange = { edit = edit.copy(saturation = it) },
+                            onCommit = { commit(edit) },
                         )
                     }
 
@@ -391,9 +442,9 @@ fun EditorScreen(vm: GalleryViewModel) {
                         PhotoAspect.entries.forEach { entry ->
                             CyberChip(
                                 text = entry.label,
-                                selected = aspect == entry,
+                                selected = edit.aspect == entry,
                                 accent = Neon.Lime,
-                                onClick = { aspect = entry },
+                                onClick = { commit(edit.copy(aspect = entry)) },
                             )
                         }
                     }
@@ -410,25 +461,25 @@ fun EditorScreen(vm: GalleryViewModel) {
                             text = "-90°",
                             icon = Icons.Rounded.RotateLeft,
                             accent = palette.accent,
-                            onClick = { rotation = (rotation - 90 + 360) % 360 },
+                            onClick = { commit(edit.copy(rotation = (edit.rotation - 90 + 360) % 360)) },
                         )
                         NeonButton(
                             text = "+90°",
                             icon = Icons.Rounded.RotateRight,
                             accent = palette.accent,
-                            onClick = { rotation = (rotation + 90) % 360 },
+                            onClick = { commit(edit.copy(rotation = (edit.rotation + 90) % 360)) },
                         )
                         NeonButton(
                             text = "VOLTEAR H",
                             icon = Icons.Rounded.Flip,
                             accent = palette.accent2,
-                            onClick = { flipH = !flipH },
+                            onClick = { commit(edit.copy(flipH = !edit.flipH)) },
                         )
                         NeonButton(
                             text = "VOLTEAR V",
                             icon = Icons.Rounded.Flip,
                             accent = palette.accent2,
-                            onClick = { flipV = !flipV },
+                            onClick = { commit(edit.copy(flipV = !edit.flipV)) },
                         )
                     }
                 }
@@ -468,6 +519,7 @@ private fun EditorSlider(
     range: ClosedFloatingPointRange<Float>,
     display: String,
     onChange: (Float) -> Unit,
+    onCommit: () -> Unit,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -482,6 +534,7 @@ private fun EditorSlider(
         CyberSlider(
             value = value,
             onValueChange = onChange,
+            onValueChangeFinished = onCommit,
             modifier = Modifier.weight(1f),
             valueRange = range,
         )

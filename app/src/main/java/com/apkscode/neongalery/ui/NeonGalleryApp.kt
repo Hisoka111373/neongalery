@@ -20,7 +20,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Folder
@@ -41,10 +44,14 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.apkscode.neongalery.ui.screens.AlbumScreen
+import com.apkscode.neongalery.ui.screens.AlbumsScreen
+import com.apkscode.neongalery.ui.screens.DuplicatesScreen
 import com.apkscode.neongalery.ui.screens.EditorScreen
 import com.apkscode.neongalery.ui.screens.FolderScreen
 import com.apkscode.neongalery.ui.screens.FoldersScreen
 import com.apkscode.neongalery.ui.screens.GalleryScreen
+import com.apkscode.neongalery.ui.screens.SecureScreen
 import com.apkscode.neongalery.ui.screens.SettingsScreen
 import com.apkscode.neongalery.ui.screens.TrashScreen
 import com.apkscode.neongalery.ui.screens.ViewerScreen
@@ -63,6 +70,9 @@ fun NeonGalleryApp(vm: GalleryViewModel) {
         screen == Screen.Folders ||
         screen == Screen.Favorites ||
         screen == Screen.Trash ||
+        screen == Screen.Albums ||
+        screen == Screen.Duplicates ||
+        screen == Screen.Secure ||
         screen == Screen.Settings
 
     BackHandler(enabled = canGoBack || selected.isNotEmpty()) {
@@ -89,6 +99,9 @@ fun NeonGalleryApp(vm: GalleryViewModel) {
                         Screen.Folders -> FoldersScreen(vm)
                         Screen.Favorites -> GalleryScreen(vm, favoritesMode = true)
                         Screen.Trash -> TrashScreen(vm)
+                        Screen.Albums -> AlbumsScreen(vm)
+                        Screen.Duplicates -> DuplicatesScreen(vm)
+                        Screen.Secure -> SecureScreen(vm)
                         Screen.Settings -> SettingsScreen(vm)
                         else -> Unit
                     }
@@ -109,6 +122,14 @@ fun NeonGalleryApp(vm: GalleryViewModel) {
                         .navigationBarsPadding(),
                 ) {
                     FolderScreen(vm, current)
+                }
+                is Screen.Album -> Box(
+                    Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .navigationBarsPadding(),
+                ) {
+                    AlbumScreen(vm, current)
                 }
                 Screen.Viewer -> ViewerScreen(vm)
                 Screen.Editor -> EditorScreen(vm)
@@ -152,6 +173,9 @@ private fun BottomNav(
         NavItem(Screen.Library, "GALERÍA", Icons.Rounded.PhotoLibrary),
         NavItem(Screen.Folders, "CARPETAS", Icons.Rounded.Folder),
         NavItem(Screen.Favorites, "FAVORITOS", Icons.Rounded.FavoriteBorder),
+        NavItem(Screen.Albums, "ÁLBUMES", Icons.Rounded.Album),
+        NavItem(Screen.Duplicates, "DUPLES", Icons.Rounded.ContentCopy),
+        NavItem(Screen.Secure, "SEGURO", Icons.Rounded.Lock),
         NavItem(Screen.Trash, "PAPELERA", Icons.Rounded.Delete),
         NavItem(Screen.Settings, "AJUSTES", Icons.Rounded.Settings),
     )
