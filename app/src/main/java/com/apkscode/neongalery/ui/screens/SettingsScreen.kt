@@ -1,10 +1,15 @@
 package com.apkscode.neongalery.ui.screens
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.provider.DocumentsContract
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,6 +30,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Visibility
@@ -49,6 +55,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import com.apkscode.neongalery.data.GalleryRepository
 import com.apkscode.neongalery.ui.GalleryViewModel
 import com.apkscode.neongalery.ui.Screen
@@ -89,14 +96,49 @@ fun SettingsScreen(vm: GalleryViewModel) {
     val slideshowSeconds by vm.store.slideshowSeconds.collectAsState()
     val showMeta by vm.store.showMeta.collectAsState()
     val roundTiles by vm.store.roundTiles.collectAsState()
+    val safTrees by vm.store.safTrees.collectAsState()
 
     var fullAccess by remember {
         mutableStateOf(Build.VERSION.SDK_INT >= 30 && Environment.isExternalStorageManager())
+    }
+    var legacyWrite by remember {
+        mutableStateOf(
+            Build.VERSION.SDK_INT == 29 &&
+                ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.WRITE_EXTERNAL_STORAGE,
+                ) == PackageManager.PERMISSION_GRANTED,
+        )
+    }
+    val writeLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        legacyWrite = granted
+        vm.showMessage(if (granted) "PERMISO DE ESCRITURA ACTIVO" else "PERMISO DE ESCRITURA RECHAZADO")
+    }
+    val treeLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree(),
+    ) { tree ->
+        if (tree != null) {
+            val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(tree, flags)
+                vm.store.addSafTree(tree)
+                vm.showMessage("CARPETA PERMITIDA PARA BORRAR")
+            }.onFailure {
+                vm.showMessage("NO SE PUDO GUARDAR EL ACCESO A LA CARPETA")
+            }
+        }
     }
     DisposableEffect(lifecycleOwner) {
         val observer = object : DefaultLifecycleObserver {
             override fun onResume(owner: LifecycleOwner) {
                 fullAccess = Build.VERSION.SDK_INT >= 30 && Environment.isExternalStorageManager()
+                legacyWrite = Build.VERSION.SDK_INT == 29 &&
+                    ContextCompat.checkSelfPermission(
+                        context,
+                        Manifest.permission.WRITE_EXTERNAL_STORAGE,
+                    ) == PackageManager.PERMISSION_GRANTED
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -126,7 +168,7 @@ fun SettingsScreen(vm: GalleryViewModel) {
                     )
                     Spacer(Modifier.height(3.dp))
                     Text(
-                        text = "NEONGALERY • V0.1",
+                        text = "NEONGALERY • V0.2",
                         style = MaterialTheme.typography.labelSmall,
                         color = palette.accent,
                     )
@@ -268,24 +310,85 @@ fun SettingsScreen(vm: GalleryViewModel) {
         item {
             SettingsSection(title = "BORRADO") {
                 Text(
-                    text = "Los archivos se borran con el diálogo de Android. Si tu móvil lo bloquea, activa el acceso total a archivos para borrar sin preguntar.",
+                    text = "Android 11+ usa el diálogo del sistema. En Android 10 activa la escritura o elige las carpetas donde están tus fotos para poder borrar.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = Neon.Dim,
                 )
                 Spacer(Modifier.height(10.dp))
-                Text(
-                    text = if (fullAccess) "ACCESO TOTAL: ACTIVO" else "ACCESO TOTAL: NO ACTIVO",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (fullAccess) Neon.Lime else Neon.Yellow,
-                )
-                Spacer(Modifier.height(10.dp))
-                NeonButton(
-                    text = "DAR ACCESO A ARCHIVOS",
-                    icon = Icons.Rounded.Delete,
-                    modifier = Modifier.fillMaxWidth(),
-                    accent = palette.accent,
-                    onClick = {
-                        if (Build.VERSION.SDK_INT >= 30) {
+                if (Build.VERSION.SDK_INT == 29) {
+                    Text(
+                        text = if (legacyWrite) "ESCRITURA ANDROID 10: ACTIVA" else "ESCRITURA ANDROID 10: NO ACTIVA",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (legacyWrite) Neon.Lime else Neon.Yellow,
+                    )
+                    if (!legacyWrite) {
+                        Spacer(Modifier.height(10.dp))
+                        NeonButton(
+                            text = "PEDIR PERMISO DE ESCRITURA",
+                            icon = Icons.Rounded.Delete,
+                            modifier = Modifier.fillMaxWidth(),
+                            accent = palette.accent,
+                            onClick = { writeLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE) },
+                        )
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = "CARPETAS PERMITIDAS: ${safTrees.size}",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (safTrees.isEmpty()) Neon.Yellow else Neon.Lime,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    NeonButton(
+                        text = "ELEGIR CARPETAS PARA BORRAR",
+                        icon = Icons.Rounded.Folder,
+                        modifier = Modifier.fillMaxWidth(),
+                        accent = palette.accent2,
+                        onClick = { treeLauncher.launch(null) },
+                    )
+                    safTrees.forEach { value ->
+                        val treeUri = Uri.parse(value)
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = safTreeLabel(value),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Neon.Text,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            NeonIconButton(
+                                Icons.Rounded.Delete,
+                                "Quitar carpeta",
+                                tint = Neon.Danger,
+                                size = 32.dp,
+                                onClick = {
+                                    val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                                        Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                                    runCatching {
+                                        context.contentResolver.releasePersistableUriPermission(treeUri, flags)
+                                    }
+                                    vm.store.removeSafTree(treeUri)
+                                    vm.showMessage("CARPETA QUITADA")
+                                },
+                            )
+                        }
+                    }
+                } else {
+                    Text(
+                        text = if (fullAccess) "ACCESO TOTAL: ACTIVO" else "ACCESO TOTAL: NO ACTIVO",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (fullAccess) Neon.Lime else Neon.Yellow,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    NeonButton(
+                        text = "DAR ACCESO A ARCHIVOS",
+                        icon = Icons.Rounded.Delete,
+                        modifier = Modifier.fillMaxWidth(),
+                        accent = palette.accent,
+                        onClick = {
                             runCatching {
                                 context.startActivity(
                                     Intent(
@@ -294,11 +397,9 @@ fun SettingsScreen(vm: GalleryViewModel) {
                                     ),
                                 )
                             }.onFailure { vm.showMessage("ESTE MÓVIL NO OFRECE ESTA OPCIÓN") }
-                        } else {
-                            vm.showMessage("ANDROID 11 O SUPERIOR NECESARIO")
-                        }
-                    },
-                )
+                        },
+                    )
+                }
             }
         }
 
@@ -519,6 +620,12 @@ private fun SettingSlider(
         )
     }
 }
+
+private fun safTreeLabel(value: String): String = runCatching {
+    val uri = Uri.parse(value)
+    val id = DocumentsContract.getTreeDocumentId(uri).orEmpty()
+    if (":" in id) Uri.decode(id.substringAfter(':')) else id
+}.getOrDefault(value)
 
 @Composable
 private fun StatCard(

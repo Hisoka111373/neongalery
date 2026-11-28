@@ -2,6 +2,7 @@ package com.apkscode.neongalery.data
 
 import android.content.Context
 import android.content.res.Configuration
+import android.net.Uri
 import com.apkscode.neongalery.ui.theme.AccentPalettes
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -33,6 +34,7 @@ class GalleryStore(context: Context) {
         private const val KEY_PIN_HASH = "pin_hash"
         private const val KEY_SHOW_META = "show_meta"
         private const val KEY_ROUND_TILES = "round_tiles"
+        private const val KEY_SAF_TREES = "saf_trees"
 
         fun preferredDark(context: Context): Boolean {
             val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -102,6 +104,11 @@ class GalleryStore(context: Context) {
 
     private val _roundTiles = MutableStateFlow(prefs.getBoolean(KEY_ROUND_TILES, false))
     val roundTiles: StateFlow<Boolean> = _roundTiles.asStateFlow()
+
+    private val _safTrees = MutableStateFlow(
+        prefs.getStringSet(KEY_SAF_TREES, emptySet())?.toSet() ?: emptySet(),
+    )
+    val safTrees: StateFlow<Set<String>> = _safTrees.asStateFlow()
 
     private val _securePinSet = MutableStateFlow(prefs.getString(KEY_PIN_HASH, "").orEmpty().isNotBlank())
     val securePinSet: StateFlow<Boolean> = _securePinSet.asStateFlow()
@@ -246,6 +253,18 @@ class GalleryStore(context: Context) {
     fun setRoundTiles(enabled: Boolean) {
         _roundTiles.value = enabled
         prefs.edit().putBoolean(KEY_ROUND_TILES, enabled).apply()
+    }
+
+    fun addSafTree(uri: Uri) {
+        val next = _safTrees.value + uri.toString()
+        _safTrees.value = next
+        prefs.edit().putStringSet(KEY_SAF_TREES, next).apply()
+    }
+
+    fun removeSafTree(uri: Uri) {
+        val next = _safTrees.value - uri.toString()
+        _safTrees.value = next
+        prefs.edit().putStringSet(KEY_SAF_TREES, next).apply()
     }
 
     private fun pinHash(pin: String, salt: ByteArray): ByteArray = MessageDigest

@@ -161,7 +161,7 @@ private fun mediaPermissions(): Array<String> {
         list.toTypedArray()
     } else {
         val list = mutableListOf(Manifest.permission.READ_EXTERNAL_STORAGE)
-        if (Build.VERSION.SDK_INT <= 28) {
+        if (Build.VERSION.SDK_INT <= 29) {
             list += Manifest.permission.WRITE_EXTERNAL_STORAGE
         }
         list.toTypedArray()
@@ -213,7 +213,12 @@ private fun GalleryRoot(
     val requestDelete: (List<Uri>) -> Unit = { uris ->
         if (uris.isNotEmpty()) {
             val fullAccess = Build.VERSION.SDK_INT >= 30 && Environment.isExternalStorageManager()
-            if (fullAccess || Build.VERSION.SDK_INT < 30) {
+            val legacyWrite = Build.VERSION.SDK_INT == 29 &&
+                ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.WRITE_EXTERNAL_STORAGE,
+                ) == PackageManager.PERMISSION_GRANTED
+            if (fullAccess || legacyWrite || Build.VERSION.SDK_INT < 29) {
                 vm.deleteDirect(uris)
             } else {
                 deleteQueue.clear()

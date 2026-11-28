@@ -12,6 +12,7 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.util.LruCache
 import android.util.Size
@@ -391,6 +392,7 @@ object GalleryRepository {
 
     fun failedDeletes(context: Context, uris: List<Uri>): List<Uri> {
         val failed = mutableListOf<Uri>()
+        val trees = GalleryStore(context).safTrees.value
         val projection = arrayOf(MediaStore.MediaColumns._ID)
         uris.forEach { uri ->
             try {
@@ -398,12 +400,28 @@ object GalleryRepository {
                     .query(uri, projection, null, null, null)
                     ?.use { it.count > 0 } ?: false
                 if (!exists) return@forEach
-                if (context.contentResolver.delete(uri, null, null) <= 0) failed += uri
+                if (context.contentResolver.delete(uri, null, null) > 0) return@forEach
             } catch (_: Exception) {
-                failed += uri
             }
+            if (!deleteWithSaf(context, uri, trees)) failed += uri
         }
         return failed
+    }
+
+    private fun deleteWithSaf(context: Context, mediaUri: Uri, trees: Set<String>): Boolean {
+        if (trees.isEmpty()) return false
+        val hasPermission = context.contentResolver.persistedUriPermissions.any { grant ->
+            grant.uri.toString() in trees && grant.isReadPermission && grant.isWritePermission
+        }
+        if (!hasPermission) return false
+        val documentUri = runCatching {
+            MediaStore.getDocumentUri(context, mediaUri)
+        }.getOrNull() ?: return false
+        return try {
+            DocumentsContract.deleteDocument(context.contentResolver, documentUri)
+        } catch (_: Exception) {
+            false
+        }
     }
 
     fun createDeleteRequest(context: Context, uris: List<Uri>): IntentSender? {
